@@ -1,0 +1,40 @@
+{
+  "version": 2,
+  "skills": {
+    "claudemem": {
+      "source": "zelinewang/claudemem",
+      "commit": "6b1c23391aa13353dc71d3909fe0400d09e2069b",
+      "sourceType": "github",
+      "skillPath": "skills/claudemem/SKILL.md",
+      "computedHash": "3f7239dbae6c0d3dac2b39359d7e0a6d4c4fd327f6bd8683c3600c601abbc597"
+    },
+    "openspec-apply-change": {
+      "source": "zelinewang/claudemem",
+      "commit": "6b1c23391aa13353dc71d3909fe0400d09e2069b",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/openspec-apply-change/SKILL.md",
+      "computedHash": "8addf8e82160a103494633f8680b0f9cc31fa5688ed44330819ad114fbfb1327"
+    },
+    "openspec-archive-change": {
+      "source": "zelinewang/claudemem",
+      "commit": "6b1c23391aa13353dc71d3909fe0400d09e2069b",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/openspec-archive-change/SKILL.md",
+      "computedHash": "fd221c1782a13c9468100f8e3ab36c6e8bac9228070c36b849c66abe6e4494de"
+    },
+    "openspec-explore": {
+      "source": "zelinewang/claudemem",
+      "commit": "6b1c23391aa13353dc71d3909fe0400d09e2069b",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/openspec-explore/SKILL.md",
+      "computedHash": "d10dd1c8d80df657f02b67834037efed71385d50198d44913be135fbf8259532"
+    },
+    "openspec-propose": {
+      "source": "zelinewang/claudemem",
+      "commit": "6b1c23391aa13353dc71d3909fe0400d09e2069b",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/openspec-propose/SKILL.md",
+      "computedHash": "a267384c79b8b9a08ea1a7c8735bc2797660bcfb56152ce2a1af1f68e37537f1"
+    }
+  }
+}
