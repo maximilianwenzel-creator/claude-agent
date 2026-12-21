@@ -8,6 +8,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H, FPS = 180, 320, 12
+AW, AH = 120, 214                  # Tierebene, wird 9fach statt 6fach vergroessert
 TW, TH = W * 3, H * 3              # Schriftebene: dreifache Aufloesung, sonst wird Fraktur unlesbar
 BPM = 150
 Q = 60 / BPM
@@ -152,7 +153,6 @@ def tree_lights(glow, d, t):
             d.rectangle([x, y, x + 1, y + 1], fill=tuple(v // 2 for v in col) + (255,))
     # Stern: Halo, rotierende Strahlen, zweifarbig
     r = 16 + 2 * math.sin(t * 3)
-    gd.ellipse([90 - r * .65, 102 - r * .65, 90 + r * .65, 102 + r * .65], fill=(255, 220, 120, 60))
     for k in range(8):
         a, ln = t * 0.8 + k * math.pi / 4, (15 if k % 2 == 0 else 10) + 2 * math.sin(t * 4 + k)
         for s in range(12, int(ln)):
@@ -317,17 +317,17 @@ def bunny(d, cx, fy, t, phase, age):
     return cx, fy - 42
 
 # ---------- Sprechblasen ----------
-MINI = {"R": ["110", "101", "110", "101", "101"], "U": ["101", "101", "101", "101", "111"],
+MINI = {"W": ["10001", "10001", "10101", "11011", "10001"], "R": ["110", "101", "110", "101", "101"], "U": ["101", "101", "101", "101", "111"],
         "F": ["111", "100", "110", "100", "100"], "!": ["1", "1", "1", "0", "1"],
         "M": ["10001", "11011", "10101", "10001", "10001"], "I": ["111", "010", "010", "010", "111"],
         "A": ["010", "101", "111", "101", "101"], "P": ["110", "101", "110", "100", "100"],
         "E": ["111", "100", "110", "100", "111"]}
-WORD = {"d": ("RUFF!", (150, 80, 30, 255)), "c": ("MIAU!", (230, 70, 120, 255)), "b": ("PIEP!", (40, 140, 80, 255))}
+WORD = {"d": ("WUFF!", (150, 80, 30, 255)), "c": ("MIAU!", (230, 70, 120, 255)), "b": ("PIEP!", (40, 140, 80, 255))}
 
-def bubble(d, x, y, kind, age):
+def bubble(d, x, y, kind, age, width):
     word, col = WORD[kind]
     w = sum(len(MINI[c][0]) + 1 for c in word) + 3
-    x = max(w // 2 + 1, min(W - w // 2 - 2, x))
+    x = max(w // 2 + 1, min(width - w // 2 - 2, x))
     y -= round(2 * (1 - age / 0.12)) if age < 0.12 else 0          # kleiner Hupfer beim Erscheinen
     x0, y0 = x - w // 2, y - 9
     d.polygon([(x - 2, y0 + 8), (x + 2, y0 + 8), (x, y0 + 11)], fill=WHITE, outline=K)
@@ -414,9 +414,9 @@ def text_layer(t):
 
 # ---------- Szene ----------
 BG = make_background()
-DOGS = [("d0", ((168, 92, 48, 255), (112, 58, 32, 255), (214, 150, 96, 255)), 56, 26, 0.55, 0.0, 278),
-        ("d1", ((70, 52, 58, 255), (44, 32, 38, 255), (200, 132, 72, 255)), 118, 24, 0.47, 2.0, 296),
-        ("d2", ((226, 164, 98, 255), (184, 116, 62, 255), (250, 218, 168, 255)), 90, 52, 0.33, 4.1, 314)]
+DOGS = [("d0", ((168, 92, 48, 255), (112, 58, 32, 255), (214, 150, 96, 255)), 50, 8, 0.55, 0.0, 196),
+        ("d1", ((70, 52, 58, 255), (44, 32, 38, 255), (200, 132, 72, 255)), 92, 10, 0.47, 2.0, 204),
+        ("d2", ((226, 164, 98, 255), (184, 116, 62, 255), (250, 218, 168, 255)), 60, 26, 0.33, 4.1, 213)]
 HEARTS = [(1.2 + i * 0.8, rng.randrange(30, 150)) for i in range(int(DUR / 0.8))]
 
 def frame(t):
@@ -436,55 +436,64 @@ def frame(t):
     img.alpha_composite(glow)
     d = ImageDraw.Draw(img)
 
+    for st, x0 in HEARTS:
+        age = t - st
+        if 0 <= age < 2.4:
+            heart(d, x0 + round(3 * math.sin(age * 4)), int(262 - age * 34), 1, (255, 95, 140, 255))
+
+    # Tiere auf eigener Ebene mit 1,5facher Pixelgroesse (9 statt 6 Bildpixel je Spritepixel)
+    lay = Image.new("RGBA", (AW, AH), (0, 0, 0, 0))
+    ad = ImageDraw.Draw(lay)
     actors, bubbles = [], []
     for aid, cols, home, amp, w, ph, fy in DOGS:
         x = home + amp * math.sin(w * t + ph)
         v = amp * w * math.cos(w * t + ph)
         actors.append((fy, ("dog", aid, cols, round(x), fy, v, ph)))
-    bx = 90 + 64 * (2 / math.pi) * math.asin(math.sin(t * 2 * math.pi / 13))   # Hase hoppelt hin und her
-    actors.append((266, ("bunny", "b", round(bx), 266)))
-    actors.append((256, ("cat", "c0", 36, 256, (246, 158, 70, 255), (206, 110, 40, 255), (255, 236, 210, 255), 0.0)))
-    actors.append((254, ("cat", "c1", 146, 254, (170, 170, 186, 255), (120, 120, 140, 255), WHITE, 2.6)))
+    bx = 58 + 32 * (2 / math.pi) * math.asin(math.sin(t * 2 * math.pi / 13))   # Hase hoppelt hin und her
+    actors.append((182, ("bunny", "b", round(bx), 182)))
+    actors.append((166, ("cat", "c0", 18, 166, (246, 158, 70, 255), (206, 110, 40, 255), (255, 236, 210, 255), 0.0)))
+    actors.append((164, ("cat", "c1", 102, 164, (170, 170, 186, 255), (120, 120, 140, 255), WHITE, 2.6)))
     for _, a in sorted(actors, key=lambda e: e[0]):
         age = sing_age(a[1], t)
         if a[0] == "dog":
             _, aid, cols, x, fy, v, ph = a
-            spr = dachshund_sprite(cols, t, ph, abs(v) > 4, age)
-            shadow(d, x + (4 if v > 0 else -4), fy, 18)
+            spr = dachshund_sprite(cols, t, ph, abs(v) > 3, age)
+            shadow(ad, x + (4 if v > 0 else -4), fy, 18)
             if v > 0:
-                img.alpha_composite(spr.transpose(Image.FLIP_LEFT_RIGHT), (x - (SPR_W - 1 - SPR_CX), fy - SPR_FY))
+                lay.alpha_composite(spr.transpose(Image.FLIP_LEFT_RIGHT), (x - (SPR_W - 1 - SPR_CX), fy - SPR_FY))
                 hx = x + 15
             else:
-                img.alpha_composite(spr, (x - SPR_CX, fy - SPR_FY))
+                lay.alpha_composite(spr, (x - SPR_CX, fy - SPR_FY))
                 hx = x - 15
             head = (hx, fy - 34)
         elif a[0] == "bunny":
-            head = bunny(d, a[2], a[3], t, 0.3, age)
+            head = bunny(ad, a[2], a[3], t, 0.3, age)
         else:
             _, aid, x, fy, col, dark, belly, ph = a
-            head = kitten(d, x, fy, col, dark, belly, t, ph, age)
+            head = kitten(ad, x, fy, col, dark, belly, t, ph, age)
         if age < 0.45:
             bubbles.append((head, a[1][0], age))
+    for (hx, hy), kind, age in bubbles:
+        bubble(ad, hx, hy, kind, age, AW)
 
-    for st, x0 in HEARTS:
-        age = t - st
-        if 0 <= age < 2.4:
-            heart(d, x0 + round(3 * math.sin(age * 4)), int(262 - age * 34), 1, (255, 95, 140, 255))
+    top = Image.new("RGBA", (W, H), (0, 0, 0, 0))   # Schnee, Girlande und Herzen vor den Tieren
+    td = ImageDraw.Draw(top)
     for fx, fy, sp, sz, ph in FLAKES:
         y = int((fy + sp * t) % (H + 4) - 2)
         x = int((fx + 4 * math.sin(t * 1.3 + ph)) % W)
-        d.rectangle([x, y, x + sz - 1, y + sz - 1], fill=WHITE)
-    for (hx, hy), kind, age in bubbles:
-        bubble(d, hx, hy, kind, age)
-    garland(d, t)
+        td.rectangle([x, y, x + sz - 1, y + sz - 1], fill=WHITE)
+    garland(td, t)
     beat = (t / Q) % 1 < 0.2                          # Herzen pochen im Takt
     if t > 2.6:
         for x in (14, 152):
-            heart(d, x - (1 if beat else 0), 62 - (1 if beat else 0), 2, (240, 50, 100, 255))
+            heart(td, x - (1 if beat else 0), 62 - (1 if beat else 0), 2, (240, 50, 100, 255))
 
-    big = img.resize((TW, TH), Image.NEAREST)
-    big.alpha_composite(text_layer(t))
-    return big.convert("RGB").resize((TW * 2, TH * 2), Image.NEAREST)
+    FW, FH = TW * 2, TH * 2
+    big = img.resize((FW, FH), Image.NEAREST)
+    big.alpha_composite(lay.resize((AW * 9, AH * 9), Image.NEAREST).crop((0, 0, FW, FH)))
+    big.alpha_composite(top.resize((FW, FH), Image.NEAREST))
+    big.alpha_composite(text_layer(t).resize((FW, FH), Image.NEAREST))
+    return big.convert("RGB")
 
 # ---------- Ton ----------
 SR = 44100
@@ -512,7 +521,7 @@ def load(name):
 
 VOICE = {"d0": "bark1", "d1": "bark2", "d2": "bark4", "c0": "meow1", "c1": "meow2", "b": "squeak1"}
 REG = {"d": 1.5, "c": 1.0, "b": 2.0}               # Lage relativ zur Melodie, nah an der echten Stimme
-GAIN = {"d": 0.55, "c": 0.5, "b": 0.35}
+GAIN = {"d": 1.0, "c": 0.9, "b": 0.6}
 
 def music():
     out = np.zeros(int((DUR + 1) * SR))
@@ -520,14 +529,14 @@ def music():
         i = int(at * SR); out[i:i + len(sig)] += sig[:len(out) - i]
     t = 4 * Q
     for name, q in MELODY:                            # leise Chiptune-Melodie als Stuetze unter den Tieren
-        add(tone(NOTE[name], q * Q * 0.92, "pulse", 0.05, 2.5), t)
-        add(tone(NOTE[name] * 2, q * Q * 1.5, "sine", 0.03, 4), t)
+        add(tone(NOTE[name], q * Q * 0.92, "pulse", 0.03, 2.5), t)
+        add(tone(NOTE[name] * 2, q * Q * 1.5, "sine", 0.02, 4), t)
         t += q * Q
     for bar, ch in enumerate(CHORDS):
         for half, note in enumerate(BASS[ch]):
-            add(tone(NOTE[note], 2 * Q * 0.9, "tri", 0.22, 1.5), (bar + 1) * 4 * Q + half * 2 * Q)
+            add(tone(NOTE[note], 2 * Q * 0.9, "tri", 0.12, 1.5), (bar + 1) * 4 * Q + half * 2 * Q)
     noise = np.diff(np.random.default_rng(1).standard_normal(int(0.05 * SR) + 1))
-    jingle = noise * np.exp(-np.arange(len(noise)) / SR * 60) * 0.04
+    jingle = noise * np.exp(-np.arange(len(noise)) / SR * 60) * 0.025
     for k in range(int((DUR - Q) / (Q / 2))):
         add(jingle * (1.4 if k % 2 == 0 else 0.8), k * Q / 2)
     voices = {a: load(v) for a, v in VOICE.items()}
