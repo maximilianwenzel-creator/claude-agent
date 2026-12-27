@@ -151,25 +151,68 @@ def v_listen(lay, d, t):
         y = CY - 28 - (p - 1.4) * 16
         xm.heart(d, CX - 17, int(y), 2, HEARTC)
 
-def v_rose(lay, d, t):
-    off = round(24 * (1 - ease(t / 1.0)))
-    sway = round(math.sin(t * 2) * 1.5)
-    d.line([(CX, CY + 48), (CX + sway, CY + off)], fill=(40, 120, 60, 255), width=2)
-    d.ellipse([CX - 12, CY + 20 + off // 2, CX, CY + 26 + off // 2], fill=(50, 140, 70, 255), outline=(20, 70, 36, 255))
-    d.ellipse([CX + 2, CY + 30 + off // 2, CX + 14, CY + 36 + off // 2], fill=(50, 140, 70, 255), outline=(20, 70, 36, 255))
-    bx, by = CX + sway, CY - 8 + off
-    d.ellipse([bx - 11, by - 9, bx + 11, by + 9], fill=(196, 26, 58, 255), outline=(110, 10, 34, 255))
-    d.ellipse([bx - 7, by - 7, bx + 7, by + 5], fill=(224, 46, 80, 255))
-    d.arc([bx - 5, by - 5, bx + 5, by + 3], 180, 420, fill=(140, 14, 44, 255))
-    d.arc([bx - 3, by - 3, bx + 3, by + 1], 0, 270, fill=(140, 14, 44, 255))
-    d.point((bx - 6, by - 5), fill=(255, 150, 170, 255))
-    if t > 1.1:                                       # die kleine Geste loest viel aus
-        p = ((t - 1.1) % 1.3) / 1.3
-        for i in range(8):
-            a = i * math.pi / 4
-            xm.heart(d, int(bx - 3 + p * 44 * math.cos(a)), int(by - 3 + p * 40 * math.sin(a)), 1, HEARTC)
-        mini_sparkle(d, bx + 13, by - 11, 2 if p < 0.5 else 1)
+BQ_RNG = random.Random(3)
+BQ = [(BQ_RNG.uniform(-13, 13), BQ_RNG.uniform(-11, 9), BQ_RNG.choice("rrggccaa"), BQ_RNG.uniform(0, 6)) for _ in range(14)]
+BREATH = [(BQ_RNG.uniform(-14, 14), BQ_RNG.uniform(-13, 10)) for _ in range(40)]
 
+def bouquet(d, x, y, t, sway=1.0):
+    """Strauss wie auf dem Foto: rosa Rosen, Gerbera, lila Chrysanthemen, Alstroemerien, Schleierkraut, Eukalyptus."""
+    o = sway * math.sin(t * 2.4)
+    d.polygon([(x - 6, y + 8), (x + 6, y + 8), (x + 2, y + 24), (x - 2, y + 24)], fill=(60, 110, 60, 255))  # Stiele
+    for i, (lx, ly) in enumerate([(-15, 2), (14, 0), (-10, 9), (11, 9), (0, -14), (-16, -6), (16, -8)]):     # Blaetter
+        d.ellipse([x + lx + o - 4, y + ly - 3, x + lx + o + 4, y + ly + 3],
+                  fill=(118, 150, 132, 255) if i % 2 else (48, 104, 60, 255), outline=(30, 70, 40, 255))
+    for fx, fy, kind, ph in BQ:
+        px, py = x + fx + o * (1 - fy / 20), y + fy
+        if kind == "r":                                            # Rose
+            d.ellipse([px - 4, py - 4, px + 4, py + 4], fill=(222, 112, 142, 255), outline=(150, 50, 80, 255))
+            d.arc([px - 2, py - 2, px + 2, py + 2], 0, 270, fill=(170, 60, 92, 255))
+        elif kind == "g":                                          # Gerbera
+            for k in range(10):
+                a_ = k * math.pi / 5 + ph
+                d.line([(px, py), (px + 5 * math.cos(a_), py + 5 * math.sin(a_))], fill=(248, 176, 166, 255), width=2)
+            d.ellipse([px - 2, py - 2, px + 2, py + 2], fill=(110, 36, 50, 255))
+        elif kind == "c":                                          # Chrysantheme
+            d.ellipse([px - 4, py - 4, px + 4, py + 4], fill=(140, 70, 122, 255), outline=(90, 40, 80, 255))
+            d.point((px - 1, py - 1), fill=(180, 110, 160, 255)); d.point((px + 1, py + 1), fill=(90, 40, 80, 255))
+        else:                                                      # Alstroemerie
+            d.polygon([(px, py - 4), (px + 4, py + 2), (px - 4, py + 2)], fill=(240, 150, 128, 255), outline=(190, 90, 80, 255))
+    for bx, by in BREATH:                                          # Schleierkraut
+        d.point((x + bx + o, y + by), fill=(255, 240, 244, 255))
+
+def s_bouquet(lay, d, t):
+    """Du bringst Emma den Strauss, sie nimmt ihn, drueckt ihn an sich und huepft vor Freude."""
+    d.rectangle([20, 90, 160, 215], fill=(96, 92, 90, 255))                           # Boden
+    for i in range(6):
+        d.line([(20, 96 + i * 20), (160, 90 + i * 20)], fill=(84, 80, 78, 255))
+    d.polygon([(20, 150), (160, 128), (160, 215), (20, 215)], fill=(214, 210, 204, 255))   # Teppich mit Zickzack
+    zz = [(20 + i * 14, 160 - i * 2 + (8 if i % 2 else 0)) for i in range(11)]
+    d.line(zz, fill=(150, 146, 142, 255), width=3)
+    d.rectangle([20, 186, 160, 215], fill=(198, 150, 98, 255))                        # Holztisch
+    for i in range(4):
+        d.line([(20, 190 + i * 6), (160, 188 + i * 6)], fill=(170, 124, 78, 255))
+    walk = ease(t / 1.2)
+    mx = int(CX + 70 - 48 * walk)
+    step = round(abs(math.sin(t * 9)) * 2) if t < 1.2 else 0
+    hand_over = ease((t - 1.2) / 0.8) if t > 1.2 else 0
+    got = t > 2.0
+    hop = round(3 * abs(math.sin((t - 2.0) * 6))) if got and t < 3.4 else 0
+    ex, ey = CX - 24, CY - 6 - hop
+    emma(d, ex, ey, t, 0.2, "happy" if got else "open", "grin" if got else "open")
+    me(d, mx, CY - 10 - step, t, 0.3, "happy", "grin")
+    if not got:
+        bx = mx - 14 - (mx - 14 - (ex + 12)) * hand_over
+        by = CY + 16 - 8 * hand_over
+        arm(d, mx - 12, CY + 10, bx + 4, by + 12, 14, 14, bend=-1, sleeve=(WAX, WAX_D))
+        if hand_over > 0.6:
+            arm(d, ex + 12, ey + 22, bx - 2, by + 14, 12, 12, bend=1)
+        bouquet(d, bx, by, t)
+    else:
+        bx, by = ex + 2, ey + 31
+        bouquet(d, bx, by, t, 0.5)
+        for s_ in (-1, 1):                                          # Emma drueckt ihn an sich
+            d.ellipse([bx + s_ * 10 - 4, by + 14, bx + s_ * 10 + 4, by + 20], fill=FACE, outline=FACE_D)
+        heart_pop(d, t - 2.0, ex + 8, ey - 14, 6)
 def v_halves(lay, d, t):
     dx = round(32 * (1 - ease(t / 1.6)))
     s = 6 if (t > 1.9 and heartbeat(t)) else 5
@@ -372,24 +415,65 @@ def s_dike(lay, d, t):
         x = 160 - ((t * 120 + i * 37) % 160)
         d.line([(x, 104 + i * 18), (x + 14, 104 + i * 18)], fill=(255, 255, 255, 170))
 
+def arm(d, sx, sy, tx, ty, L1=24, L2=24, bend=1, sleeve=(PUFFER, PUFFER_D)):
+    """Arm mit Schulter, Ellbogen und Hand per zweigliedriger Kinematik; gibt die Handposition zurueck."""
+    dx, dy = tx - sx, ty - sy
+    dist = max(4.0, min(math.hypot(dx, dy), L1 + L2 - 0.5))
+    a = math.atan2(dy, dx)
+    c = math.acos(max(-1, min(1, (L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist))))
+    if bend == 0:                                                  # Ellbogen haengt nach unten
+        bend = 1 if math.sin(a + c) > math.sin(a - c) else -1
+    elx, ely = sx + L1 * math.cos(a + bend * c), sy + L1 * math.sin(a + bend * c)
+    hx, hy = sx + dist * math.cos(a), sy + dist * math.sin(a)
+    seg = [(sx, sy), (elx, ely), (hx, hy)]
+    d.line(seg, fill=sleeve[1], width=8, joint="curve")
+    d.line(seg, fill=sleeve[0], width=6, joint="curve")
+    d.ellipse([hx - 4, hy - 3, hx + 4, hy + 3], fill=FACE, outline=FACE_D)
+    fa = math.atan2(hy - ely, hx - elx)
+    d.line([(hx, hy), (hx + 4 * math.cos(fa), hy + 4 * math.sin(fa))], fill=FACE_D, width=2)   # Zeigefinger
+    return hx, hy
+
 def s_train_curls(lay, d, t):
-    """Im Zug: Emmas Hand spielt mit einer deiner Locken, du strahlst."""
+    """Im Zug: Emma greift nach einer deiner Locken, zwirbelt sie um den Finger, laesst los, sie federt zurueck."""
     train_window(d, t)
     hx, hy = CX + 14, CY - 6
-    me(d, hx, hy, t, 0.4, "happy", "grin", jacket="sweat")
     emma(d, CX - 40, CY + 4, t, 0.2, "happy", "smile", band=False)
-    ax, ay = hx - 8, hy - 18                                                                         # Locke, die gezogen wird
-    tau = t % 2.2
-    sp = tau / 0.8 * 14 if tau < 0.8 else 14 * math.exp(-4 * (tau - 0.8)) * math.cos(13 * (tau - 0.8))
-    L = 6 + sp
-    pts = [(ax - L * u * 0.8 + 3 * math.sin(2 * math.pi * 3 * u), ay - L * u * 0.6) for u in np.linspace(0, 1, 40)]
+    me(d, hx, hy, t, 0.4, "happy", "grin", jacket="sweat")
+    sx, sy = CX - 27, CY + 22                                     # Emmas Schulter
+    rx, ry = hx - 11, hy - 13                                     # Wurzel der Locke
+    rest_tip = (rx - 4, ry - 3)
+    rest_hand = (CX - 18, CY + 34)                                # Hand ruht im Schoss
+    tau = t % 2.6
+    if tau < 0.5:                                                  # hinlangen
+        k = ease(tau / 0.5)
+        tgt = (rest_hand[0] + (rest_tip[0] - rest_hand[0]) * k, rest_hand[1] + (rest_tip[1] - rest_hand[1]) * k)
+        tip, coils = rest_tip, 0.0
+    elif tau < 1.9:                                                # zwirbeln und sanft ziehen
+        ang = (tau - 0.5) * 9
+        pull = ease((tau - 0.5) / 1.4) * 10
+        tgt = (rest_tip[0] - pull + 3 * math.cos(ang), rest_tip[1] - pull * 0.4 + 3 * math.sin(ang))
+        tip, coils = tgt, 1 + ang / 3
+    else:                                                          # loslassen, Locke federt zurueck
+        s_ = tau - 1.9
+        rel = (rest_tip[0] - 10, rest_tip[1] - 4)
+        k = ease(s_ / 0.6)
+        tgt = (rel[0] + (rest_hand[0] - rel[0]) * k, rel[1] + (rest_hand[1] - rel[1]) * k)
+        spring = math.exp(-5 * s_) * math.cos(14 * s_)
+        tip = (rest_tip[0] + (rel[0] - rest_tip[0]) * spring, rest_tip[1] + (rel[1] - rest_tip[1]) * spring)
+        coils = 2 + 3 * max(0.0, spring)
+    vx, vy = tip[0] - rx, tip[1] - ry
+    ln = math.hypot(vx, vy) or 1
+    nx, ny = -vy / ln, vx / ln
+    pts = []
+    for u in np.linspace(0, 1, 40):                                # Locke als Spirale zwischen Wurzel und Spitze
+        w = 2.5 * math.sin(2 * math.pi * (coils + 1.5) * u)
+        pts.append((rx + vx * u + nx * w, ry + vy * u + ny * w))
     d.line(pts, fill=ME_HD, width=3); d.line(pts, fill=ME_HL, width=1)
-    ex, ey = pts[-1]
-    if tau < 1.0:                                                                                    # Emmas Hand
-        d.rounded_rectangle([ex - 14, ey - 3, ex + 1, ey + 3], radius=3, fill=FACE, outline=FACE_D)
-        d.line([(ex - 26, ey + 6), (ex - 13, ey + 1)], fill=PUFFER, width=5)
-    if 0.8 < tau < 1.8:
-        xm.heart(d, int(hx + 14), int(hy - 18 - (tau - 0.8) * 18), 1, HEARTC)
+    arm(d, sx, sy, tgt[0], tgt[1], 22, 22, bend=0)
+    if tau > 1.9:
+        k = tau - 1.9
+        xm.heart(d, int(hx + 10), int(hy - 20 - k * 22), 1, HEARTC)
+        xm.heart(d, int(CX - 44), int(CY - 16 - k * 18), 1, HEARTC)
 
 def s_kiss(lay, d, t):
     """Der Kuss im Zug: ihr kommt euch naeher, die Locken verschmelzen, Herzen."""
@@ -410,7 +494,7 @@ REASONS = [
     (s_dike, "Ich liebe es, wenn deine Löckchen im Wind wehen."),
     (v_pets, "Ich liebe es, wie du auf meinen Hund und meine neue Babykatze reagierst."),
     (v_listen, "Ich liebe es, wie du mir bei all meinen belanglosen Problemen zuhörst."),
-    (v_rose, "Ich liebe es, wie du dich auch über die kleinen Gesten von mir freust."),
+    (s_bouquet, "Ich liebe es, wie du dich auch über die kleinen Gesten von mir freust."),
     (s_train_curls, "Ich liebe es, wie du in meinen Locken rumspielst."),
 ]
 SEGS = [(0.0, 3.0, v_heart, None),
