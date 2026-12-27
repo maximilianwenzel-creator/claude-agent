@@ -253,22 +253,67 @@ def v_end(lay, d, t):
         a = i * math.pi / 4 + t * 0.6
         mini_sparkle(d, CX + 48 * math.cos(a), CY + 42 * math.sin(a), 2 if math.sin(t * 5 + i) > 0 else 1)
 
+# ---------- echte Fotos, verpixelt im Medaillon ----------
+from PIL import ImageEnhance, ImageOps
+PHOTO_SPEC = {  # Bildmitte (Anteile) und Ausschnittbreite (Anteil der Fotobreite)
+    "bowl": (0.64, 0.47, 0.74), "meer_wind": (0.42, 0.52, 0.88), "meer_locken": (0.55, 0.52, 0.62),
+    "zug_locken": (0.50, 0.42, 0.90), "kuss": (0.56, 0.45, 0.95)}
+
+def load_photo(name):
+    im = ImageOps.exif_transpose(Image.open(os.path.join(HERE, "src", "photos", name + ".jpg"))).convert("RGB")
+    fx, fy, fw = PHOTO_SPEC[name]
+    w = fw * im.width; h = w * (2 * RY) / (2 * RX)
+    x0 = min(max(fx * im.width - w / 2, 0), im.width - w); y0 = min(max(fy * im.height - h / 2, 0), im.height - h)
+    im = im.crop((int(x0), int(y0), int(x0 + w), int(y0 + h))).resize((2 * RX, 2 * RY), Image.LANCZOS)
+    im = ImageEnhance.Color(ImageEnhance.Contrast(im).enhance(1.15)).enhance(1.1)
+    im = im.quantize(40, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGBA")
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0)); out.paste(im, (CX - RX, CY - RY))
+    return out
+
+PHOTOS = {k: load_photo(k) for k in PHOTO_SPEC}
+
+def with_photo(fn, name, start):
+    """Erst die Pixelszene, dann blendet das echte Foto grob verpixelt ein und wird scharf."""
+    def g(lay, d, t):
+        if t < start + 0.7:
+            fn(lay, d, t)
+        if t < start:
+            return
+        k = (t - start) / 1.1
+        block = max(1, round(10 * (1 - ease(k))))
+        ph = PHOTOS[name]
+        if block > 1:
+            ph = ph.resize((W // block, H // block), Image.NEAREST).resize((W, H), Image.NEAREST)
+        a = clamp((t - start) / 0.6)
+        if a < 1:
+            ph = ph.copy(); ph.putalpha(ph.getchannel("A").point(lambda v: int(v * a)))
+        lay.alpha_composite(ph)
+        if k >= 1:
+            d2 = ImageDraw.Draw(lay)
+            for i in range(5):
+                q = (t * 0.45 + i / 5) % 1
+                xm.heart(d2, int(CX - 50 + i * 24 + 3 * math.sin(t * 2 + i)), int(CY + 52 - q * 100), 1, HEARTC)
+            for i in range(4):
+                if math.sin(t * 5 + i * 2.1) > 0.3:
+                    mini_sparkle(d2, CX - 44 + (i * 37) % 90, CY - 40 + (i * 23) % 70, 2)
+    return g
+
 # ---------- Texte ----------
 REASONS = [
     (v_eyes, "Ich liebe es, wie deine grünen Augen auffunkeln, wenn ich dir ein Kompliment mache."),
-    (v_wind, "Ich liebe es, wenn deine Löckchen im Wind wehen."),
+    (with_photo(v_wind, "meer_wind", 1.8), "Ich liebe es, wenn deine Löckchen im Wind wehen."),
     (v_pets, "Ich liebe es, wie du auf meinen Hund und meine neue Babykatze reagierst."),
     (v_listen, "Ich liebe es, wie du mir bei all meinen belanglosen Problemen zuhörst."),
     (v_rose, "Ich liebe es, wie du dich auch über die kleinen Gesten von mir freust."),
-    (v_twirl, "Ich liebe es, wie du in meinen Locken rumspielst."),
+    (with_photo(v_twirl, "meer_locken", 1.8), "Ich liebe es, wie du in meinen Locken rumspielst."),
 ]
 SEGS = [(0.0, 3.0, v_heart, None),
-        (3.0, 7.5, v_stars, "Man sagt, Liebe macht blind. Seit dir sehe ich klarer als je zuvor.")]
+        (3.0, 7.5, with_photo(v_stars, "bowl", 2.4), "Man sagt, Liebe macht blind. Seit dir sehe ich klarer als je zuvor.")]
 t0 = 7.5
 for fn, txt in REASONS:
     SEGS.append((t0, t0 + 4.4, fn, txt)); t0 += 4.4
-SEGS.append((t0, t0 + 4.6, v_halves, "Platon sagt, wir suchen ein Leben lang unsere andere Hälfte. Ich habe aufgehört zu suchen."))
-SEGS.append((t0 + 4.6, DUR, v_end, "Ich würde töten, um dich weiter lieben zu dürfen."))
+SEGS.append((t0, t0 + 4.6, with_photo(v_halves, "zug_locken", 2.2), "Platon sagt, wir suchen ein Leben lang unsere andere Hälfte. Ich habe aufgehört zu suchen."))
+SEGS.append((t0 + 4.6, DUR, with_photo(v_end, "kuss", 1.6), "Ich würde töten, um dich weiter lieben zu dürfen."))
 
 def font(size):
     f = ImageFont.truetype(os.path.join(HERE, "CormorantGaramond-Italic.ttf"), size)
