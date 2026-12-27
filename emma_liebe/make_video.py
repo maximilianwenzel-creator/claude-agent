@@ -259,21 +259,81 @@ PHOTO_SPEC = {  # Bildmitte (Anteile) und Ausschnittbreite (Anteil der Fotobreit
     "bowl": (0.64, 0.47, 0.74), "meer_wind": (0.42, 0.52, 0.88), "meer_locken": (0.55, 0.52, 0.62),
     "zug_locken": (0.50, 0.42, 0.90), "kuss": (0.56, 0.45, 0.95)}
 
+# Animation je Foto, Koordinaten als Anteile des Ausschnitts:
+# hair = Haarflaechen (Ellipsen), face = Gesichter (bleiben ruhig), sea = Wasserflaeche (Rechteck),
+# wind = Staerke des Haarwehens, zoom = Ziel der langsamen Kamerafahrt, light = vorbeiziehendes Zuglicht
+ANIM = {
+    "bowl": dict(hair=[(0.72, 0.16, 0.32, 0.2), (0.07, 0.62, 0.12, 0.4), (0.52, 0.8, 0.07, 0.25)],
+                 face=[(0.35, 0.64, 0.17, 0.22), (0.75, 0.55, 0.19, 0.25)], wind=0.6, zoom=(0.55, 0.55), bob=True),
+    "meer_wind": dict(hair=[(0.68, 0.18, 0.33, 0.18), (0.12, 0.6, 0.15, 0.38), (0.22, 0.38, 0.17, 0.08)],
+                      face=[(0.27, 0.55, 0.12, 0.16), (0.7, 0.5, 0.17, 0.26)], sea=(0.84, 0.48, 1.0, 0.9),
+                      wind=2.6, zoom=(0.5, 0.5)),
+    "meer_locken": dict(hair=[(0.5, 0.2, 0.36, 0.2)], face=[(0.5, 0.56, 0.2, 0.3)], sea=(0.0, 0.05, 1.0, 0.36),
+                        wind=2.2, zoom=(0.5, 0.5)),
+    "zug_locken": dict(hair=[(0.5, 0.5, 0.7, 0.7)], face=[(0.5, 0.45, 0.2, 0.2)], wind=0.9, zoom=(0.5, 0.45),
+                       light=True),
+    "kuss": dict(hair=[(0.35, 0.65, 0.4, 0.5), (0.75, 0.15, 0.35, 0.2)], face=[(0.6, 0.6, 0.2, 0.26)],
+                 sea=(0.0, 0.0, 0.42, 0.33), wind=0.7, zoom=(0.6, 0.58), light=True),
+}
+PS = 3                                       # Arbeitsaufloesung: dreifache Medaillongroesse
+
+def ell_mask(w, h, ells):
+    yy, xx = np.mgrid[0:h, 0:w]
+    m = np.zeros((h, w))
+    for ex, ey, rx, ry in ells:
+        r = ((xx / w - ex) / rx) ** 2 + ((yy / h - ey) / ry) ** 2
+        m = np.maximum(m, np.clip(1.3 - r, 0, 1))
+    return m
+
 def load_photo(name):
     im = ImageOps.exif_transpose(Image.open(os.path.join(HERE, "src", "photos", name + ".jpg"))).convert("RGB")
     fx, fy, fw = PHOTO_SPEC[name]
     w = fw * im.width; h = w * (2 * RY) / (2 * RX)
     x0 = min(max(fx * im.width - w / 2, 0), im.width - w); y0 = min(max(fy * im.height - h / 2, 0), im.height - h)
-    im = im.crop((int(x0), int(y0), int(x0 + w), int(y0 + h))).resize((2 * RX, 2 * RY), Image.LANCZOS)
+    W2, H2 = 2 * RX * PS, 2 * RY * PS
+    im = im.crop((int(x0), int(y0), int(x0 + w), int(y0 + h))).resize((W2, H2), Image.LANCZOS)
     im = ImageEnhance.Color(ImageEnhance.Contrast(im).enhance(1.15)).enhance(1.1)
-    im = im.quantize(40, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGBA")
-    out = Image.new("RGBA", (W, H), (0, 0, 0, 0)); out.paste(im, (CX - RX, CY - RY))
-    return out
+    pal = im.resize((2 * RX, 2 * RY), Image.LANCZOS).quantize(40, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    cfg = ANIM[name]
+    hair = ell_mask(W2, H2, cfg["hair"]) * (1 - ell_mask(W2, H2, cfg["face"]))
+    sea = np.zeros((H2, W2))
+    if "sea" in cfg:
+        sx0, sy0, sx1, sy1 = cfg["sea"]
+        sea[int(sy0 * H2):int(sy1 * H2), int(sx0 * W2):int(sx1 * W2)] = 1
+        sea *= 1 - np.clip(hair * 2, 0, 1) - ell_mask(W2, H2, cfg["face"])
+        sea = np.clip(sea, 0, 1)
+    return dict(arr=np.asarray(im), pal=pal, hair=hair, sea=sea, cfg=cfg)
 
 PHOTOS = {k: load_photo(k) for k in PHOTO_SPEC}
 
+def photo_frame(name, t):
+    """Ein Bild des animierten Fotos: Haare wehen, Wasser wogt, Kamera faehrt langsam heran."""
+    P = PHOTOS[name]; cfg = P["cfg"]; src = P["arr"]
+    H2, W2 = src.shape[:2]
+    yy, xx = np.mgrid[0:H2, 0:W2].astype(float)
+    gust = 0.55 + 0.45 * math.sin(t * 1.4) ** 2
+    A = cfg["wind"] * PS * gust
+    dx = P["hair"] * A * (np.sin(yy / (7 * PS) + t * 6.0) + 0.5 * np.sin(yy / (3 * PS) - t * 9.0 + xx / (9 * PS)))
+    dy = P["hair"] * A * 0.5 * np.cos(xx / (6 * PS) + t * 5.0)
+    dx += P["sea"] * PS * 1.6 * np.sin(xx / (5 * PS) - t * 3.0 + yy / (2 * PS))
+    dy += P["sea"] * PS * 0.9 * np.sin(yy / (1.5 * PS) + t * 4.0)
+    if cfg.get("bob"):                        # Koepfe lehnen sich sanft aneinander
+        dy += (1 - P["hair"]) * PS * 0.8 * math.sin(t * 2.2) * np.exp(-((yy / H2 - 0.6) / 0.35) ** 2)
+    z = 1 + 0.12 * ease(t / 5)                  # langsame Kamerafahrt
+    zx, zy = cfg["zoom"]
+    sx = zx * W2 + (xx - zx * W2) / z - dx
+    sy = zy * H2 + (yy - zy * H2) / z - dy
+    out = src[np.clip(sy, 0, H2 - 1).astype(int), np.clip(sx, 0, W2 - 1).astype(int)].astype(float)
+    if cfg.get("light"):                        # Licht der Zugfenster zieht ueber das Bild
+        band = np.exp(-(((xx + yy * 0.6) / W2 - ((t * 0.45) % 2.2 - 0.4)) / 0.12) ** 2)
+        out += band[..., None] * np.array([60, 48, 30])
+    im = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8)).resize((2 * RX, 2 * RY), Image.BOX)
+    im = im.quantize(palette=P["pal"], dither=Image.Dither.NONE).convert("RGBA")
+    o = Image.new("RGBA", (W, H), (0, 0, 0, 0)); o.paste(im, (CX - RX, CY - RY))
+    return o
+
 def with_photo(fn, name, start):
-    """Erst die Pixelszene, dann blendet das echte Foto grob verpixelt ein und wird scharf."""
+    """Erst die Pixelszene, dann blendet das echte Foto grob verpixelt ein, wird scharf und bewegt sich."""
     def g(lay, d, t):
         if t < start + 0.7:
             fn(lay, d, t)
@@ -281,12 +341,12 @@ def with_photo(fn, name, start):
             return
         k = (t - start) / 1.1
         block = max(1, round(10 * (1 - ease(k))))
-        ph = PHOTOS[name]
+        ph = photo_frame(name, t - start)
         if block > 1:
             ph = ph.resize((W // block, H // block), Image.NEAREST).resize((W, H), Image.NEAREST)
         a = clamp((t - start) / 0.6)
         if a < 1:
-            ph = ph.copy(); ph.putalpha(ph.getchannel("A").point(lambda v: int(v * a)))
+            ph.putalpha(ph.getchannel("A").point(lambda v: int(v * a)))
         lay.alpha_composite(ph)
         if k >= 1:
             d2 = ImageDraw.Draw(lay)
